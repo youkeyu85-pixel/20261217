@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>小鎮電玩店、書店與玩具店</title>
+
+  <!-- 設定 three.js 本機模組路徑，不使用 CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./lib/three.module.js"
+      }
+    }
+  </script>
+
+  <style>
+    /* 版面基礎設定：全螢幕、無捲軸、防止手機誤觸選取 */
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #87ceeb; font-family: "Microsoft JhengHei", sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* 提示文字（電腦版在下方中央） */
+    #prompt {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 20px;
+      background: rgba(20, 20, 35, 0.82);
+      color: #ffffff;
+      border: 2px solid #ff66cc;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      display: none;
+      z-index: 20;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* 過關或互動橫幅（畫面上方中央） */
+    #banner {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 14px 28px;
+      background: linear-gradient(135deg, #ff3e9d, #6f42c1);
+      color: #fff;
+      border-radius: 14px;
+      font-size: 22px;
+      font-weight: bold;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      display: none;
+      z-index: 30;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    /* 小鎮平面地圖（右上角，顯示主角、居民、攤販與商店位置） */
+    #minimap-wrap {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 156px;
+      height: 156px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      border-radius: 14px;
+      padding: 6px;
+      z-index: 22;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    }
+    #minimap {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 8px;
+    }
+
+    /* 轉場黑幕 */
+    #fade {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+      z-index: 40;
+    }
+    #fade.active { opacity: 1; pointer-events: auto; }
+
+    /* 全螢幕 p5.js 遊戲 iframe */
+    #game-frame {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      border: none;
+      display: none;
+      z-index: 50;
+      background: #000;
+    }
+
+    /* 書店數學問答視窗 */
+    #bookstore-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+    .quiz-card {
+      width: 100%;
+      max-width: 420px;
+      background: #fffdf5;
+      border: 4px solid #3b82f6;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      text-align: center;
+      color: #1e293b;
+    }
+    .quiz-card h2 { color: #1d4ed8; margin-bottom: 8px; }
+    .quiz-progress { font-size: 14px; color: #64748b; margin-bottom: 16px; }
+    .quiz-question { font-size: 28px; font-weight: bold; margin: 16px 0 20px; color: #0f172a; }
+    .quiz-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .quiz-btn {
+      padding: 14px;
+      font-size: 20px;
+      font-weight: bold;
+      border: 2px solid #93c5fd;
+      border-radius: 12px;
+      background: #eff6ff;
+      color: #1e3a8a;
+      cursor: pointer;
+    }
+    .quiz-btn:hover { background: #dbeafe; }
+    .quiz-feedback { min-height: 24px; font-weight: bold; margin-bottom: 12px; }
+    .quiz-close {
+      padding: 8px 18px;
+      font-size: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #64748b;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    /* 玩具店互動視窗（挑選玩具與試玩） */
+    #toystore-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 10, 50, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+    .toy-card {
+      width: 100%;
+      max-width: 440px;
+      background: #fff7ed;
+      border: 4px solid #f97316;
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      text-align: center;
+      color: #1e293b;
+    }
+    .toy-card h2 { color: #ea580c; margin-bottom: 6px; }
+    .toy-sub { font-size: 14px; color: #7c2d12; margin-bottom: 16px; }
+    .toy-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .toy-btn {
+      padding: 14px 10px;
+      font-size: 18px;
+      font-weight: bold;
+      border: 2px solid #fdba74;
+      border-radius: 14px;
+      background: #ffedd5;
+      color: #9a3412;
+      cursor: pointer;
+    }
+    .toy-btn:hover { background: #fed7aa; }
+    .toy-stage {
+      min-height: 54px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #fef3c7;
+      color: #78350f;
+      font-weight: bold;
+      font-size: 17px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 手機虛擬按鈕容器（預設隱藏，窄螢幕或觸控裝置顯示） */
+    #mobile-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+    }
+    .dpad {
+      position: fixed;
+      left: 20px;
+      bottom: 24px;
+      width: 156px;
+      height: 156px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1fr;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.72);
+      border: 2px solid rgba(30, 41, 59, 0.55);
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: bold;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .ctrl-btn:active { background: rgba(255, 215, 0, 0.9); }
+    #btn-up { grid-column: 2; grid-row: 1; }
+    #btn-left { grid-column: 1; grid-row: 2; }
+    #btn-right { grid-column: 3; grid-row: 2; }
+    #btn-down { grid-column: 2; grid-row: 3; }
+
+    #btn-action {
+      position: fixed;
+      right: 28px;
+      bottom: 56px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: rgba(255, 102, 204, 0.88);
+      border: 3px solid #fff;
+      color: #fff;
+      font-size: 28px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    #btn-action:active { transform: scale(0.94); }
+
+    /* 手機版面：顯示虛擬按鈕、縮小地圖並把提示文字改到畫面上方 */
+    @media (max-width: 900px), (pointer: coarse) {
+      #mobile-controls { display: block; }
+      #prompt { top: 20px; bottom: auto; font-size: 16px; }
+      #minimap-wrap { width: 112px; height: 112px; top: 12px; right: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 介面元素：提示文字、過關橫幅、小鎮平面地圖、轉場黑幕 -->
+  <div id="prompt">按 E 開門</div>
+  <div id="banner"></div>
+  <div id="minimap-wrap">
+    <canvas id="minimap" width="144" height="144"></canvas>
+  </div>
+  <div id="fade"></div>
+
+  <!-- 電玩店 p5.js 遊戲 iframe（不可修改 game 資料夾） -->
+  <iframe id="game-frame" title="電玩店遊戲"></iframe>
+
+  <!-- 書店數學題問答介面 -->
+  <div id="bookstore-modal">
+    <div class="quiz-card">
+      <h2>📚 小鎮書店・數學問答</h2>
+      <div class="quiz-progress" id="quiz-progress">第 1 / 3 題</div>
+      <div class="quiz-question" id="quiz-question">7 + 8 = ?</div>
+      <div class="quiz-options" id="quiz-options"></div>
+      <div class="quiz-feedback" id="quiz-feedback"></div>
+      <button class="quiz-close" id="quiz-close">離開書店</button>
+    </div>
+  </div>
+
+  <!-- 玩具店試玩挑選介面 -->
+  <div id="toystore-modal">
+    <div class="toy-card">
+      <h2>🧸 歡樂玩具店・玩具試玩</h2>
+      <div class="toy-sub">點選喜歡的玩具試玩，帶走最愛的玩具吧！</div>
+      <div class="toy-grid" id="toy-options"></div>
+      <div class="toy-stage" id="toy-stage">尚未挑選玩具，按一下上方按鈕試玩！</div>
+      <button class="quiz-close" id="toy-close">帶著玩具離開</button>
+    </div>
+  </div>
+
+  <!-- 手機虛擬按鈕：左下方向鍵、右下 E 按鈕 -->
+  <div id="mobile-controls">
+    <div class="dpad">
+      <button class="ctrl-btn" id="btn-up" aria-label="上">↑</button>
+      <button class="ctrl-btn" id="btn-left" aria-label="左">←</button>
+      <button class="ctrl-btn" id="btn-right" aria-label="右">→</button>
+      <button class="ctrl-btn" id="btn-down" aria-label="下">↓</button>
+    </div>
+    <button id="btn-action" aria-label="開門">E</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ==================== 1. 基本場景、相機與渲染器 ====================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb); // 天空藍背景
+    scene.fog = new THREE.Fog(0x87ceeb, 38, 85);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 150);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // 環境光與太陽光（產生立體明暗與陰影）
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x5f8f5f, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(18, 28, 16);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.left = -25;
+    dirLight.shadow.camera.right = 25;
+    dirLight.shadow.camera.top = 25;
+    dirLight.shadow.camera.bottom = -25;
+    scene.add(dirLight);
+
+    // 碰撞箱與小鎮平面地圖資料
+    const colliders = [];
+    const mapBuildings = []; // 存放建築物與攤販範圍方便畫在小地圖上
+    const WORLD_LIMIT = 18.8; // 小鎮 40×40 的可行走邊界
+
+    // ==================== 2. 地面與十字道路 ====================
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0x5cb85c, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // 十字道路材質
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.9 });
+    const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(5, 40), roadMat);
+    roadNS.rotation.x = -Math.PI / 2;
+    roadNS.position.y = 0.02;
+    roadNS.receiveShadow = true;
+    scene.add(roadNS);
+
+    const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(40, 5), roadMat);
+    roadEW.rotation.x = -Math.PI / 2;
+    roadEW.position.y = 0.025;
+    roadEW.receiveShadow = true;
+    scene.add(roadEW);
+
+    // 道路白色虛線標線
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let i = -18; i <= 18; i += 4) {
+      if (Math.abs(i) < 3) continue;
+      const dashNS = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 2), lineMat);
+      dashNS.rotation.x = -Math.PI / 2;
+      dashNS.position.set(0, 0.035, i);
+      scene.add(dashNS);
+
+      const dashEW = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.2), lineMat);
+      dashEW.rotation.x = -Math.PI / 2;
+      dashEW.position.set(i, 0.035, 0);
+      scene.add(dashEW);
+    }
+
+    // ==================== 3. 建立招牌與對話泡泡貼圖工具 ====================
+    function createSignTexture(text, bgColor, textColor, borderColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+      ctx.font = 'bold 58px "Microsoft JhengHei", sans-serif';
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = textColor;
+      ctx.shadowBlur = 16;
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // 建立居民與攤販頭頂名牌／對話貼圖
+    function createBubbleTexture(name, line) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 140;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillRect(10, 10, canvas.width - 20, canvas.height - 20);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 30px "Microsoft JhengHei", sans-serif';
+      ctx.fillText(name, canvas.width / 2, 48);
+      ctx.font = 'bold 26px "Microsoft JhengHei", sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.fillText(line, canvas.width / 2, 92);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // ==================== 4. 建立房子（7 棟顏色不同）與門 ====================
+    function createHouse({ x, z, w, h, d, wallColor, roofColor, rotY = 0 }) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: wallColor })
+      );
+      body.position.y = h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const roofRadius = Math.max(w, d) * 0.78;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(roofRadius, h * 0.65, 4),
+        new THREE.MeshStandardMaterial({ color: roofColor })
+      );
+      roof.position.y = h + (h * 0.65) / 2;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      group.add(roof);
+
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 2, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x5c3a21 })
+      );
+      door.position.set(0, 1, d / 2 + 0.05);
+      group.add(door);
+
+      scene.add(group);
+      colliders.push({ minX: x - w / 2 - 0.3, maxX: x + w / 2 + 0.3, minZ: z - d / 2 - 0.3, maxZ: z + d / 2 + 0.3 });
+      mapBuildings.push({ x, z, w, d, color: '#' + wallColor.toString(16).padStart(6, '0') });
+      return group;
+    }
+
+    // 可開門的特色商店（電玩店、書店與玩具店）
+    function createInteractiveShop({ name, x, z, w, h, d, wallColor, roofColor, signText, signBg, signColor, doorColor, mapColor }) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: wallColor })
+      );
+      body.position.y = h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const roofRadius = Math.max(w, d) * 0.76;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(roofRadius, h * 0.45, 4),
+        new THREE.MeshStandardMaterial({ color: roofColor })
+      );
+      roof.position.y = h + (h * 0.45) / 2;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      group.add(roof);
+
+      const signTex = createSignTexture(signText, signBg, signColor, signColor);
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.88, 1.8, 0.25),
+        new THREE.MeshStandardMaterial({ map: signTex, emissive: new THREE.Color(signBg), emissiveIntensity: 0.25 })
+      );
+      sign.position.set(0, h + 0.9, d / 2 + 0.2);
+      group.add(sign);
+
+      const inside = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 2.5, 0.2),
+        new THREE.MeshBasicMaterial({ color: 0x111118 })
+      );
+      inside.position.set(0, 1.25, d / 2 + 0.01);
+      group.add(inside);
+
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-0.8, 0, d / 2 + 0.08);
+      const doorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 2.5, 0.14),
+        new THREE.MeshStandardMaterial({ color: doorColor })
+      );
+      doorMesh.position.set(0.8, 1.25, 0);
+      doorMesh.castShadow = true;
+      doorPivot.add(doorMesh);
+      group.add(doorPivot);
+
+      scene.add(group);
+      colliders.push({ minX: x - w / 2 - 0.3, maxX: x + w / 2 + 0.3, minZ: z - d / 2 - 0.3, maxZ: z + d / 2 + 0.3 });
+      mapBuildings.push({ x, z, w, d, color: mapColor });
+
+      return {
+        name,
+        group,
+        doorPivot,
+        doorWorldPos: new THREE.Vector3(x, 0, z + d / 2 + 0.8),
+        insidePos: new THREE.Vector3(x, 0, z + d / 2 - 0.8),
+        outsidePos: new THREE.Vector3(x, 0, z + d / 2 + 2.4),
+        doorAngle: 0,
+        openHoldTimer: 0
+      };
+    }
+
+    // 1. 電玩店（深紫色大房子 + 霓虹粉紅字招牌）
+    const arcadeShop = createInteractiveShop({
+      name: '電玩店',
+      x: -8.5, z: -8.5, w: 7, h: 5.5, d: 6,
+      wallColor: 0x3b1d5e, roofColor: 0x24103a,
+      signText: 'GAME 電玩店', signBg: '#190a2b', signColor: '#ff4fd8',
+      doorColor: 0xff4fd8, mapColor: '#a855f7'
+    });
+
+    // 2. 書店（溫暖藍色房子 + 明亮招牌，進入可答數學題）
+    const bookShop = createInteractiveShop({
+      name: '書店',
+      x: 8.5, z: -8.5, w: 6.5, h: 5, d: 5.5,
+      wallColor: 0x2563eb, roofColor: 0x1e3a8a,
+      signText: 'BOOK 書店', signBg: '#eff6ff', signColor: '#1d4ed8',
+      doorColor: 0xf59e0b, mapColor: '#3b82f6'
+    });
+
+    // 3. 玩具店（活潑橘色房子 + 明亮招牌，進入可試玩挑選玩具）
+    const toyShop = createInteractiveShop({
+      name: '玩具店',
+      x: 0.0, z: -11.5, w: 6.5, h: 4.8, d: 5.2,
+      wallColor: 0xf97316, roofColor: 0x9a3412,
+      signText: 'TOY 玩具店', signBg: '#fff7ed', signColor: '#ea580c',
+      doorColor: 0x22c55e, mapColor: '#fb923c'
+    });
+
+    const interactiveShops = [arcadeShop, bookShop, toyShop];
+
+    // 4～7. 另外 4 棟顏色不同的小鎮房子
+    createHouse({ x: -9, z: 9, w: 5, h: 3.5, d: 5, wallColor: 0xf59e0b, roofColor: 0xb91c1c, rotY: Math.PI });
+    createHouse({ x: 9, z: 9, w: 5, h: 3.8, d: 5, wallColor: 0x10b981, roofColor: 0x065f46, rotY: Math.PI });
+    createHouse({ x: -15, z: 8, w: 4.2, h: 3.2, d: 4.2, wallColor: 0xec4899, roofColor: 0x831843, rotY: Math.PI });
+    createHouse({ x: 15, z: 8, w: 4.2, h: 3.4, d: 4.2, wallColor: 0xeab308, roofColor: 0x713f12, rotY: Math.PI });
+
+    // ==================== 5. 建立 8 棵樹 ====================
+    function createTree(x, z) {
+      const tree = new THREE.Group();
+      tree.position.set(x, 0, z);
+
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.36, 1.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      trunk.position.y = 0.9;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const leaves = new THREE.Mesh(
+        new THREE.ConeGeometry(1.4, 2.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x15803d })
+      );
+      leaves.position.y = 2.8;
+      leaves.castShadow = true;
+      tree.add(leaves);
+
+      scene.add(tree);
+      colliders.push({ minX: x - 0.55, maxX: x + 0.55, minZ: z - 0.55, maxZ: z + 0.55 });
+    }
+
+    const treePositions = [
+      [-16, -6], [-16, -13], [16, -6], [16, -13],
+      [-5, 14], [5, 14], [-14, 15], [14, 15]
+    ];
+    treePositions.forEach(([x, z]) => createTree(x, z));
+
+    // ==================== 6. 建立小鎮攤販（攤位 + 商品 + 老闆，共 6 個攤販） ====================
+    const stalls = [];
+
+    function attachLimbs(charGroup, shirtColor, pantsColor, skinColor = 0xfde68a) {
+      const makeLimb = (x, y, color, len) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.11, len, 10),
+          new THREE.MeshStandardMaterial({ color })
+        );
+        mesh.position.y = -len / 2;
+        mesh.castShadow = true;
+        pivot.add(mesh);
+        charGroup.add(pivot);
+        return pivot;
+      };
+      return {
+        leftArm: makeLimb(-0.48, 1.48, skinColor, 0.62),
+        rightArm: makeLimb(0.48, 1.48, skinColor, 0.62),
+        leftLeg: makeLimb(-0.19, 0.64, pantsColor, 0.62),
+        rightLeg: makeLimb(0.19, 0.64, pantsColor, 0.62)
+      };
+    }
+
+    function createStall({ shopName, vendorName, line, x, z, canopyColor, itemColor, mapColor }) {
+      const stallGroup = new THREE.Group();
+      stallGroup.position.set(x, 0, z);
+
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.95, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0xb45309 })
+      );
+      counter.position.y = 0.475;
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      stallGroup.add(counter);
+
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+      for (const px of [-1.05, 1.05]) {
+        for (const pz of [-0.5, 0.5]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), postMat);
+          post.position.set(px, 1.1, pz);
+          post.castShadow = true;
+          stallGroup.add(post);
+        }
+      }
+
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(2.7, 0.22, 1.5),
+        new THREE.MeshStandardMaterial({ color: canopyColor })
+      );
+      canopy.position.y = 2.25;
+      canopy.castShadow = true;
+      stallGroup.add(canopy);
+
+      for (const ix of [-0.6, 0, 0.6]) {
+        const good = new THREE.Mesh(
+          new THREE.SphereGeometry(0.2, 12, 12),
+          new THREE.MeshStandardMaterial({ color: itemColor })
+        );
+        good.position.set(ix, 1.1, 0.1);
+        good.castShadow = true;
+        stallGroup.add(good);
+      }
+
+      const vendor = new THREE.Group();
+      vendor.position.set(0, 0, -0.35);
+
+      const vBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.85, 0.42),
+        new THREE.MeshStandardMaterial({ color: canopyColor })
+      );
+      vBody.position.y = 1.05;
+      vBody.castShadow = true;
+      vendor.add(vBody);
+
+      const vHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a })
+      );
+      vHead.position.y = 1.82;
+      vHead.castShadow = true;
+      vendor.add(vHead);
+
+      const vHat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.14, 0.5),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a })
+      );
+      vHat.position.y = 2.12;
+      vendor.add(vHat);
+
+      stallGroup.add(vendor);
+
+      const bubbleTex = createBubbleTexture(shopName, `${vendorName}：${line}`);
+      const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true }));
+      bubble.scale.set(2.8, 0.76, 1);
+      bubble.position.set(0, 3.0, 0);
+      stallGroup.add(bubble);
+
+      scene.add(stallGroup);
+      colliders.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 0.85, maxZ: z + 0.85 });
+      mapBuildings.push({ x, z, w: 2.4, d: 1.2, color: mapColor });
+
+      stalls.push({
+        shopName,
+        vendorName,
+        line,
+        pos: new THREE.Vector3(x, 0, z + 1.35),
+        greetCooldown: 0
+      });
+    }
+
+    createStall({
+      shopName: '🍓 草莓糖葫蘆攤',
+      vendorName: '甜心老闆娘',
+      line: '新鮮現做糖葫蘆，酸甜好吃喔！',
+      x: -4.2, z: 1.6,
+      canopyColor: 0xf43f5e, itemColor: 0xff1e56, mapColor: '#fb7185'
+    });
+    createStall({
+      shopName: '🧋 珍珠奶茶攤',
+      vendorName: '阿傑老闆',
+      line: '半糖少冰珍珠奶茶，走過路過別錯過！',
+      x: 4.2, z: 1.6,
+      canopyColor: 0xd97706, itemColor: 0x3f2305, mapColor: '#fbbf24'
+    });
+    createStall({
+      shopName: '🎈 氣球玩具攤',
+      vendorName: '巧手叔叔',
+      line: '五顏六色的氣球，陪你和小狗一起玩！',
+      x: -4.2, z: -1.6,
+      canopyColor: 0x06b6d4, itemColor: 0x38bdf8, mapColor: '#22d3ee'
+    });
+    createStall({
+      shopName: '🌮 香噴噴烤玉米攤',
+      vendorName: '阿旺伯',
+      line: '刷上獨門醬汁的烤玉米，香到整條街都聞得到！',
+      x: 4.2, z: -1.6,
+      canopyColor: 0xeab308, itemColor: 0xfacc15, mapColor: '#fde047'
+    });
+    createStall({
+      shopName: '🍨 彩虹霜淇淋攤',
+      vendorName: '冰心姐姐',
+      line: '清涼甜蜜的霜淇淋，逛累了快來一支！',
+      x: -11.5, z: 1.6,
+      canopyColor: 0xa855f7, itemColor: 0xf472b6, mapColor: '#c084fc'
+    });
+    createStall({
+      shopName: '🍩 甜甜圈點心攤',
+      vendorName: '小麥師傅',
+      line: '剛出爐的甜甜圈外酥內軟，歡迎試吃！',
+      x: 11.5, z: 1.6,
+      canopyColor: 0x22c55e, itemColor: 0xfb923c, mapColor: '#4ade80'
+    });
+
+    // ==================== 7. 建立小鎮居民（NPC，共 11 位可自由漫步並進出店家） ====================
+    const residents = [];
+
+    function pickRandomWanderTarget() {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const tx = THREE.MathUtils.randFloat(-16.5, 16.5);
+        const tz = THREE.MathUtils.randFloat(-16.5, 16.5);
+        if (!isBlocked(tx, tz)) {
+          return { x: tx, z: tz };
+        }
+      }
+      return { x: 0, z: 0 };
+    }
+
+    function createResident({ name, line, x, z, shirtColor, pantsColor, hatColor, dotColor, speed = 1.9 }) {
+      const npc = new THREE.Group();
+      npc.position.set(x, 0, z);
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.9, 0.44),
+        new THREE.MeshStandardMaterial({ color: shirtColor })
+      );
+      body.position.y = 1.08;
+      body.castShadow = true;
+      npc.add(body);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a })
+      );
+      head.position.y = 1.88;
+      head.castShadow = true;
+      npc.add(head);
+
+      const hat = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.36, 0.2, 16),
+        new THREE.MeshStandardMaterial({ color: hatColor })
+      );
+      hat.position.y = 2.18;
+      npc.add(hat);
+
+      const limbs = attachLimbs(npc, shirtColor, pantsColor);
+
+      const bubbleTex = createBubbleTexture(name, line);
+      const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, transparent: true }));
+      bubble.scale.set(2.4, 0.66, 1);
+      bubble.position.set(0, 2.75, 0);
+      npc.add(bubble);
+
+      scene.add(npc);
+      const initialTarget = pickRandomWanderTarget();
+      residents.push({
+        name,
+        line,
+        dotColor,
+        group: npc,
+        limbs,
+        speed,
+        targetX: initialTarget.x,
+        targetZ: initialTarget.z,
+        pauseTimer: 0,
+        stuckTimer: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        talkCooldown: 0,
+        visitShop: null,
+        visitTimer: 0,
+        isInsideShop: false
+      });
+    }
+
+    createResident({
+      name: '電玩迷阿明',
+      line: '電玩店裡有三關挑戰喔！',
+      x: -3.5, z: -4.2,
+      shirtColor: 0xa855f7, pantsColor: 0x1e293b, hatColor: 0xf472b6, dotColor: '#f472b6',
+      speed: 2.0
+    });
+    createResident({
+      name: '數學老師林老師',
+      line: '去書店練練算數吧！',
+      x: 3.5, z: -4.2,
+      shirtColor: 0x0ea5e9, pantsColor: 0x334155, hatColor: 0xfacc15, dotColor: '#facc15',
+      speed: 1.7
+    });
+    createResident({
+      name: '花店小琪',
+      line: '今天的小鎮天氣真好～',
+      x: -2.2, z: 4.5,
+      shirtColor: 0xf43f5e, pantsColor: 0x475569, hatColor: 0xfde047, dotColor: '#fb7185',
+      speed: 2.1
+    });
+    createResident({
+      name: '散步阿伯',
+      line: '走路別撞到房子和樹啦！',
+      x: 2.2, z: 4.5,
+      shirtColor: 0x14b8a6, pantsColor: 0x57534e, hatColor: 0xd97706, dotColor: '#2dd4bf',
+      speed: 1.6
+    });
+    createResident({
+      name: '跑跳小宇',
+      line: '我在小鎮裡到處探險！',
+      x: -6.5, z: 3.0,
+      shirtColor: 0xf97316, pantsColor: 0x1d4ed8, hatColor: 0x22c55e, dotColor: '#fb923c',
+      speed: 2.3
+    });
+    createResident({
+      name: '畫家美美',
+      line: '深紫色電玩店好有特色！',
+      x: 6.5, z: 3.0,
+      shirtColor: 0xec4899, pantsColor: 0x312e81, hatColor: 0xc084fc, dotColor: '#e879f9',
+      speed: 1.8
+    });
+    createResident({
+      name: '巡邏志工大雄',
+      line: '歡迎來到熱鬧的小鎮！',
+      x: 0.0, z: -5.5,
+      shirtColor: 0x22c55e, pantsColor: 0x1e293b, hatColor: 0xffffff, dotColor: '#4ade80',
+      speed: 1.9
+    });
+    createResident({
+      name: '吃貨小胖',
+      line: '糖葫蘆和烤玉米我都想吃！',
+      x: -8.0, z: 4.0,
+      shirtColor: 0xfacc15, pantsColor: 0x7c2d12, hatColor: 0xef4444, dotColor: '#fde047',
+      speed: 1.7
+    });
+    createResident({
+      name: '音樂少年阿凱',
+      line: '聽著街頭的熱鬧氣氛真開心！',
+      x: 8.0, z: 4.0,
+      shirtColor: 0x6366f1, pantsColor: 0x0f172a, hatColor: 0x38bdf8, dotColor: '#818cf8',
+      speed: 2.2
+    });
+    createResident({
+      name: '植物學家小綠',
+      line: '小鎮的草地和樹木都照顧得很好！',
+      x: -12.0, z: -3.5,
+      shirtColor: 0x16a34a, pantsColor: 0x365314, hatColor: 0xa3e635, dotColor: '#86efac',
+      speed: 1.6
+    });
+    createResident({
+      name: '攝影師阿華',
+      line: '每一個角落都適合拍照留念！',
+      x: 12.0, z: -3.5,
+      shirtColor: 0x0284c7, pantsColor: 0x1e293b, hatColor: 0xfbbf24, dotColor: '#38bdf8',
+      speed: 2.0
+    });
+
+    // ==================== 8. 主角（方塊身體、球形頭、圓柱手腳、紅帽）與寵物 ====================
+    const player = new THREE.Group();
+    player.position.set(0, 0, 7.5);
+
+    const bodyMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.95, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6 })
+    );
+    bodyMesh.position.y = 1.1;
+    bodyMesh.castShadow = true;
+    player.add(bodyMesh);
+
+    const headMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a })
+    );
+    headMesh.position.y = 1.92;
+    headMesh.castShadow = true;
+    player.add(headMesh);
+
+    // 紅色帽子
+    const hatTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.38, 0.24, 16),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+    );
+    hatTop.position.y = 2.24;
+    player.add(hatTop);
+
+    const hatBrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.08, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+    );
+    hatBrim.position.set(0, 2.13, 0.12);
+    player.add(hatBrim);
+
+    // 挑選玩具後會舉在頭頂／背上的 3D 玩具模型
+    const carriedToy = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.28, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35 })
+    );
+    carriedToy.position.set(0, 2.68, 0);
+    carriedToy.visible = false;
+    player.add(carriedToy);
+
+    const playerLimbs = attachLimbs(player, 0x3b82f6, 0x1e293b);
+    const { leftArm, rightArm, leftLeg, rightLeg } = playerLimbs;
+    scene.add(player);
+
+    // 跟著主角走的小寵物（可愛的橘色小狗／精靈）
+    const pet = new THREE.Group();
+    const petBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.35, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xfb923c })
+    );
+    petBody.position.y = 0.3;
+    petBody.castShadow = true;
+    pet.add(petBody);
+
+    const petHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfdba74 })
+    );
+    petHead.position.set(0, 0.55, 0.25);
+    pet.add(petHead);
+
+    const petEarL = new THREE.Mesh(
+      new THREE.ConeGeometry(0.08, 0.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0xea580c })
+    );
+    petEarL.position.set(-0.14, 0.78, 0.22);
+    pet.add(petEarL);
+
+    const petEarR = petEarL.clone();
+    petEarR.position.x = 0.14;
+    pet.add(petEarR);
+
+    pet.position.set(1.1, 0, 8.1);
+    scene.add(pet);
+
+    // ==================== 9. 控制狀態、鍵盤、滑鼠點擊移動與觸控 ====================
+    const keys = { up: false, down: false, left: false, right: false };
+    let moveTarget = null;
+    let state = 'explore'; // explore | entering-arcade | in-arcade | exiting-arcade | entering-book | in-book | exiting-book | entering-toy | in-toy | exiting-toy
+    let walkTime = 0;
+    let cheerTimer = 0;
+    let activeShop = null;
+    let nearShop = null;
+
+    const promptEl = document.getElementById('prompt');
+    const bannerEl = document.getElementById('banner');
+    const fadeEl = document.getElementById('fade');
+    const gameFrame = document.getElementById('game-frame');
+    const bookstoreModal = document.getElementById('bookstore-modal');
+    const toystoreModal = document.getElementById('toystore-modal');
+    const minimapCanvas = document.getElementById('minimap');
+    const minimapCtx = minimapCanvas.getContext('2d');
+
+    window.addEventListener('keydown', (e) => {
+      if (state !== 'explore') return;
+      const k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'w') { keys.up = true; moveTarget = null; }
+      if (k === 'arrowdown' || k === 's') { keys.down = true; moveTarget = null; }
+      if (k === 'arrowleft' || k === 'a') { keys.left = true; moveTarget = null; }
+      if (k === 'arrowright' || k === 'd') { keys.right = true; moveTarget = null; }
+      if (k === 'e') tryEnterShop();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'w') keys.up = false;
+      if (k === 'arrowdown' || k === 's') keys.down = false;
+      if (k === 'arrowleft' || k === 'a') keys.left = false;
+      if (k === 'arrowright' || k === 'd') keys.right = false;
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (state !== 'explore') return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(ground);
+      if (hits.length > 0) {
+        moveTarget = hits[0].point.clone();
+        moveTarget.x = THREE.MathUtils.clamp(moveTarget.x, -WORLD_LIMIT, WORLD_LIMIT);
+        moveTarget.z = THREE.MathUtils.clamp(moveTarget.z, -WORLD_LIMIT, WORLD_LIMIT);
+      }
+    });
+
+    function bindHoldButton(id, dir) {
+      const btn = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); if (state === 'explore') { keys[dir] = true; moveTarget = null; } };
+      const end = (e) => { e.preventDefault(); keys[dir] = false; };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointerleave', end);
+      btn.addEventListener('pointercancel', end);
+    }
+    bindHoldButton('btn-up', 'up');
+    bindHoldButton('btn-down', 'down');
+    bindHoldButton('btn-left', 'left');
+    bindHoldButton('btn-right', 'right');
+    document.getElementById('btn-action').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (state === 'explore') tryEnterShop();
+    });
+
+    function isBlocked(x, z) {
+      if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return true;
+      for (const c of colliders) {
+        if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) return true;
+      }
+      return false;
+    }
+
+    function showBanner(text, duration = 4000) {
+      bannerEl.textContent = text;
+      bannerEl.style.display = 'block';
+      clearTimeout(showBanner._timer);
+      showBanner._timer = setTimeout(() => { bannerEl.style.display = 'none'; }, duration);
+    }
+
+    // ==================== 10. 更新小鎮平面地圖（顯示居民走動、攤販與主角位置） ====================
+    function drawMinimap() {
+      const size = minimapCanvas.width;
+      const scale = size / 40;
+      const toMapX = (wx) => (wx + 20) * scale;
+      const toMapY = (wz) => (wz + 20) * scale;
+
+      minimapCtx.clearRect(0, 0, size, size);
+      minimapCtx.fillStyle = '#4ade80';
+      minimapCtx.fillRect(0, 0, size, size);
+
+      minimapCtx.fillStyle = '#64748b';
+      minimapCtx.fillRect(toMapX(-2.5), 0, 5 * scale, size);
+      minimapCtx.fillRect(0, toMapY(-2.5), size, 5 * scale);
+
+      for (const b of mapBuildings) {
+        minimapCtx.fillStyle = b.color;
+        minimapCtx.fillRect(toMapX(b.x - b.w / 2), toMapY(b.z - b.d / 2), b.w * scale, b.d * scale);
+      }
+
+      // 在店內的居民在平面地圖上會以半透明虛線圈顯示正在逛店
+      for (const npc of residents) {
+        const mx = toMapX(npc.group.position.x);
+        const my = toMapY(npc.group.position.z);
+        minimapCtx.beginPath();
+        minimapCtx.arc(mx, my, npc.isInsideShop ? 3.2 : 4.0, 0, Math.PI * 2);
+        minimapCtx.fillStyle = npc.dotColor;
+        minimapCtx.globalAlpha = npc.isInsideShop ? 0.55 : 1.0;
+        minimapCtx.fill();
+        minimapCtx.lineWidth = 1.4;
+        minimapCtx.strokeStyle = '#0f172a';
+        minimapCtx.stroke();
+        minimapCtx.globalAlpha = 1.0;
+      }
+
+      const px = toMapX(player.position.x);
+      const py = toMapY(player.position.z);
+      minimapCtx.beginPath();
+      minimapCtx.arc(px, py, 5, 0, Math.PI * 2);
+      minimapCtx.fillStyle = '#ef4444';
+      minimapCtx.fill();
+      minimapCtx.lineWidth = 2;
+      minimapCtx.strokeStyle = '#ffffff';
+      minimapCtx.stroke();
+    }
+
+    // ==================== 11. 進店、開門動畫與 p5.js 遊戲串接 ====================
+    function tryEnterShop() {
+      if (!nearShop || state !== 'explore') return;
+      activeShop = nearShop;
+      moveTarget = null;
+      promptEl.style.display = 'none';
+      if (activeShop === arcadeShop) state = 'entering-arcade';
+      else if (activeShop === bookShop) state = 'entering-book';
+      else state = 'entering-toy';
+    }
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (data && data.type === 'game-cleared') {
+        const score = data.score ?? 0;
+        gameFrame.style.display = 'none';
+        gameFrame.src = 'about:blank';
+        fadeEl.classList.remove('active');
+
+        activeShop = arcadeShop;
+        player.position.copy(arcadeShop.insidePos);
+        player.rotation.y = 0;
+        arcadeShop.doorAngle = -Math.PI / 2;
+        arcadeShop.doorPivot.rotation.y = arcadeShop.doorAngle;
+        state = 'exiting-arcade';
+        cheerTimer = 1.6;
+        showBanner(`闖關完成！得分 ${score} / 3`);
+      }
+    });
+
+    // ==================== 12. 書店數學問答邏輯 ====================
+    const mathQuestions = [
+      { q: '8 + 7 = ?', options: ['14', '15', '16', '13'], ans: '15' },
+      { q: '9 × 6 = ?', options: ['52', '54', '56', '48'], ans: '54' },
+      { q: '24 - 9 = ?', options: ['13', '14', '15', '16'], ans: '15' }
+    ];
+    let mathIndex = 0;
+    let mathScore = 0;
+
+    function openBookstoreQuiz() {
+      mathIndex = 0;
+      mathScore = 0;
+      bookstoreModal.style.display = 'flex';
+      renderMathQuestion();
+    }
+
+    function renderMathQuestion() {
+      const item = mathQuestions[mathIndex];
+      document.getElementById('quiz-progress').textContent = `第 ${mathIndex + 1} / ${mathQuestions.length} 題`;
+      document.getElementById('quiz-question').textContent = item.q;
+      document.getElementById('quiz-feedback').textContent = '';
+
+      const optionsBox = document.getElementById('quiz-options');
+      optionsBox.innerHTML = '';
+      item.options.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.className = 'quiz-btn';
+        btn.textContent = opt;
+        btn.onclick = () => checkMathAnswer(opt, item.ans);
+        optionsBox.appendChild(btn);
+      });
+    }
+
+    function checkMathAnswer(selected, correct) {
+      const fb = document.getElementById('quiz-feedback');
+      if (selected === correct) {
+        mathScore++;
+        fb.style.color = '#16a34a';
+        fb.textContent = '答對了！';
+      } else {
+        fb.style.color = '#dc2626';
+        fb.textContent = `答錯囉，正確答案是 ${correct}`;
+      }
+      setTimeout(() => {
+        mathIndex++;
+        if (mathIndex < mathQuestions.length) {
+          renderMathQuestion();
+        } else {
+          closeBookstoreQuiz(true);
+        }
+      }, 650);
+    }
+
+    function closeBookstoreQuiz(finished = false) {
+      bookstoreModal.style.display = 'none';
+      fadeEl.classList.remove('active');
+      activeShop = bookShop;
+      player.position.copy(bookShop.insidePos);
+      player.rotation.y = 0;
+      bookShop.doorAngle = -Math.PI / 2;
+      bookShop.doorPivot.rotation.y = bookShop.doorAngle;
+      state = 'exiting-book';
+      cheerTimer = 1.2;
+      if (finished) {
+        showBanner(`書店數學問答完成！得分 ${mathScore} / ${mathQuestions.length}`);
+      }
+    }
+
+    document.getElementById('quiz-close').addEventListener('click', () => closeBookstoreQuiz(false));
+
+    // ==================== 13. 玩具店互動邏輯 ====================
+    const toyList = [
+      { name: '🚀 太空火箭', demo: '咻～太空火箭在空中旋轉發射！', color: 0xef4444 },
+      { name: '🤖 跳舞機器人', demo: '嗶啵！機器人跳起快樂機械舞！', color: 0x3b82f6 },
+      { name: '🎲 彩虹魔方', demo: '喀啦喀啦！彩虹魔方閃耀七彩光芒！', color: 0x22c55e },
+      { name: '👑 星星皇冠', demo: '叮鈴！戴上星星皇冠閃亮登場！', color: 0xfacc15 }
+    ];
+    let selectedToy = null;
+
+    function openToyStore() {
+      selectedToy = null;
+      document.getElementById('toy-stage').textContent = '尚未挑選玩具，按一下上方按鈕試玩！';
+      const box = document.getElementById('toy-options');
+      box.innerHTML = '';
+      toyList.forEach((toy) => {
+        const btn = document.createElement('button');
+        btn.className = 'toy-btn';
+        btn.textContent = toy.name;
+        btn.onclick = () => {
+          selectedToy = toy;
+          carriedToy.material.color.setHex(toy.color);
+          carriedToy.visible = true;
+          document.getElementById('toy-stage').textContent = toy.demo;
+        };
+        box.appendChild(btn);
+      });
+      toystoreModal.style.display = 'flex';
+    }
+
+    function closeToyStore() {
+      toystoreModal.style.display = 'none';
+      fadeEl.classList.remove('active');
+      activeShop = toyShop;
+      player.position.copy(toyShop.insidePos);
+      player.rotation.y = 0;
+      toyShop.doorAngle = -Math.PI / 2;
+      toyShop.doorPivot.rotation.y = toyShop.doorAngle;
+      state = 'exiting-toy';
+      cheerTimer = 1.3;
+      if (selectedToy) {
+        showBanner(`拿到玩具「${selectedToy.name}」開心地跑出來啦！`);
+      } else {
+        showBanner('逛完玩具店出來囉！');
+      }
+    }
+
+    document.getElementById('toy-close').addEventListener('click', closeToyStore);
+
+    // ==================== 14. 主動畫迴圈 ====================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      let isMoving = false;
+
+      if (carriedToy.visible) {
+        carriedToy.rotation.y += dt * 3.5;
+      }
+
+      for (const stall of stalls) {
+        if (stall.greetCooldown > 0) stall.greetCooldown -= dt;
+        if (state === 'explore' && player.position.distanceTo(stall.pos) < 2.1 && stall.greetCooldown <= 0) {
+          showBanner(`${stall.shopName}（${stall.vendorName}）：「${stall.line}」`, 2800);
+          stall.greetCooldown = 5.0;
+        }
+      }
+
+      // 重設店家門保持計時，若主角不在開門動畫中，門會隨居民進出或自動關上
+      for (const shop of interactiveShops) {
+        if (shop.openHoldTimer > 0) shop.openHoldTimer -= dt;
+        if (shop !== activeShop || (state !== 'entering-arcade' && state !== 'entering-book' && state !== 'entering-toy' && state !== 'exiting-arcade' && state !== 'exiting-book' && state !== 'exiting-toy')) {
+          const desiredAngle = shop.openHoldTimer > 0 ? -Math.PI / 2 : 0;
+          shop.doorAngle += (desiredAngle - shop.doorAngle) * Math.min(1, dt * 6);
+          shop.doorPivot.rotation.y = shop.doorAngle;
+        }
+      }
+
+      // 更新小鎮居民自由漫步、進出店家逛街與靠近打招呼
+      for (const npc of residents) {
+        if (npc.talkCooldown > 0) npc.talkCooldown -= dt;
+
+        // 情況 A：居民目前在店家內逛街
+        if (npc.isInsideShop && npc.visitShop) {
+          npc.visitTimer -= dt;
+          npc.limbs.leftArm.rotation.x *= 0.8;
+          npc.limbs.rightArm.rotation.x *= 0.8;
+          npc.limbs.leftLeg.rotation.x *= 0.8;
+          npc.limbs.rightLeg.rotation.x *= 0.8;
+
+          if (npc.visitTimer <= 0) {
+            // 逛完推開門走出來
+            const shop = npc.visitShop;
+            shop.openHoldTimer = 1.4;
+            npc.group.position.copy(shop.outsidePos);
+            npc.group.visible = true;
+            npc.isInsideShop = false;
+            npc.visitShop = null;
+            const afterWalk = pickRandomWanderTarget();
+            npc.targetX = afterWalk.x;
+            npc.targetZ = afterWalk.z;
+
+            if (state === 'explore' && player.position.distanceTo(shop.outsidePos) < 4.5 && npc.talkCooldown <= 0) {
+              showBanner(`${npc.name} 剛從${shop.name}走出來：「${npc.name}逛完${shop.name}啦！」`, 2600);
+              npc.talkCooldown = 5.0;
+            }
+          }
+          continue;
+        }
+
+        // 情況 B：居民正在前往某家店門口
+        if (npc.visitShop) {
+          const doorPos = npc.visitShop.doorWorldPos;
+          const toX = doorPos.x - npc.group.position.x;
+          const toZ = doorPos.z - npc.group.position.z;
+          const dist = Math.hypot(toX, toZ);
+
+          if (dist < 0.55) {
+            // 抵達門口，推開門進入店內
+            npc.visitShop.openHoldTimer = 1.4;
+            npc.group.position.copy(npc.visitShop.insidePos);
+            npc.group.visible = false;
+            npc.isInsideShop = true;
+            npc.visitTimer = THREE.MathUtils.randFloat(3.0, 5.5);
+
+            if (state === 'explore' && player.position.distanceTo(doorPos) < 4.5 && npc.talkCooldown <= 0) {
+              showBanner(`${npc.name} 推開門走進了${npc.visitShop.name}！`, 2500);
+              npc.talkCooldown = 5.0;
+            }
+          } else {
+            const stepX = (toX / dist) * npc.speed * dt;
+            const stepZ = (toZ / dist) * npc.speed * dt;
+            npc.group.rotation.y = Math.atan2(toX, toZ);
+            npc.group.position.x += stepX;
+            npc.group.position.z += stepZ;
+
+            npc.walkPhase += dt * 8.5;
+            const nSwing = Math.sin(npc.walkPhase) * 0.65;
+            npc.limbs.leftArm.rotation.x = nSwing;
+            npc.limbs.rightArm.rotation.x = -nSwing;
+            npc.limbs.leftLeg.rotation.x = -nSwing;
+            npc.limbs.rightLeg.rotation.x = nSwing;
+          }
+          continue;
+        }
+
+        // 情況 C：主角在附近時停下打招呼
+        const dToPlayer = Math.hypot(player.position.x - npc.group.position.x, player.position.z - npc.group.position.z);
+        const nearPlayer = state === 'explore' && dToPlayer < 2.0;
+
+        if (nearPlayer) {
+          npc.group.lookAt(player.position.x, 0, player.position.z);
+          npc.limbs.leftArm.rotation.x *= 0.8;
+          npc.limbs.rightArm.rotation.x *= 0.8;
+          npc.limbs.leftLeg.rotation.x *= 0.8;
+          npc.limbs.rightLeg.rotation.x *= 0.8;
+          if (npc.talkCooldown <= 0) {
+            showBanner(`${npc.name}：「${npc.line}」`, 2600);
+            npc.talkCooldown = 4.5;
+          }
+        } else if (npc.pauseTimer > 0) {
+          npc.pauseTimer -= dt;
+          npc.limbs.leftArm.rotation.x *= 0.8;
+          npc.limbs.rightArm.rotation.x *= 0.8;
+          npc.limbs.leftLeg.rotation.x *= 0.8;
+          npc.limbs.rightLeg.rotation.x *= 0.8;
+          if (npc.pauseTimer <= 0) {
+            // 休息結束後，約 35% 機率決定去逛電玩店、書店或玩具店
+            if (Math.random() < 0.35) {
+              const chosenShop = interactiveShops[Math.floor(Math.random() * interactiveShops.length)];
+              npc.visitShop = chosenShop;
+              npc.targetX = chosenShop.doorWorldPos.x;
+              npc.targetZ = chosenShop.doorWorldPos.z;
+            } else {
+              const nextGoal = pickRandomWanderTarget();
+              npc.targetX = nextGoal.x;
+              npc.targetZ = nextGoal.z;
+            }
+          }
+        } else {
+          const toX = npc.targetX - npc.group.position.x;
+          const toZ = npc.targetZ - npc.group.position.z;
+          const dist = Math.hypot(toX, toZ);
+
+          if (dist < 0.35) {
+            npc.pauseTimer = THREE.MathUtils.randFloat(0.4, 1.2);
+          } else {
+            const stepX = (toX / dist) * npc.speed * dt;
+            const stepZ = (toZ / dist) * npc.speed * dt;
+            npc.group.rotation.y = Math.atan2(toX, toZ);
+
+            const candX = npc.group.position.x + stepX;
+            const candZ = npc.group.position.z + stepZ;
+            let movedAny = false;
+
+            if (!isBlocked(candX, npc.group.position.z)) {
+              npc.group.position.x = candX;
+              movedAny = true;
+            }
+            if (!isBlocked(npc.group.position.x, candZ)) {
+              npc.group.position.z = candZ;
+              movedAny = true;
+            }
+
+            if (!movedAny) {
+              npc.stuckTimer += dt;
+              if (npc.stuckTimer > 0.35) {
+                const nextGoal = pickRandomWanderTarget();
+                npc.targetX = nextGoal.x;
+                npc.targetZ = nextGoal.z;
+                npc.stuckTimer = 0;
+              }
+            } else {
+              npc.stuckTimer = 0;
+            }
+
+            npc.walkPhase += dt * 8.5;
+            const nSwing = Math.sin(npc.walkPhase) * 0.65;
+            npc.limbs.leftArm.rotation.x = nSwing;
+            npc.limbs.rightArm.rotation.x = -nSwing;
+            npc.limbs.leftLeg.rotation.x = -nSwing;
+            npc.limbs.rightLeg.rotation.x = nSwing;
+          }
+        }
+      }
+
+      if (state === 'explore') {
+        const speed = 5.5;
+        let dx = 0;
+        let dz = 0;
+
+        if (keys.up) dz -= 1;
+        if (keys.down) dz += 1;
+        if (keys.left) dx -= 1;
+        if (keys.right) dx += 1;
+
+        if (dx !== 0 || dz !== 0) {
+          const len = Math.hypot(dx, dz);
+          dx = (dx / len) * speed * dt;
+          dz = (dz / len) * speed * dt;
+          player.rotation.y = Math.atan2(dx, dz);
+          isMoving = true;
+        } else if (moveTarget) {
+          const vx = moveTarget.x - player.position.x;
+          const vz = moveTarget.z - player.position.z;
+          const dist = Math.hypot(vx, vz);
+          if (dist > 0.25) {
+            dx = (vx / dist) * speed * dt;
+            dz = (vz / dist) * speed * dt;
+            player.rotation.y = Math.atan2(vx, vz);
+            isMoving = true;
+          } else {
+            moveTarget = null;
+          }
+        }
+
+        if (isMoving) {
+          const nextX = player.position.x + dx;
+          const nextZ = player.position.z + dz;
+          if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
+          if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
+        }
+
+        const distArcade = player.position.distanceTo(arcadeShop.doorWorldPos);
+        const distBook = player.position.distanceTo(bookShop.doorWorldPos);
+        const distToy = player.position.distanceTo(toyShop.doorWorldPos);
+        if (distArcade < 2.2) {
+          nearShop = arcadeShop;
+          promptEl.textContent = '按 E 開門（進入電玩店）';
+          promptEl.style.display = 'block';
+        } else if (distBook < 2.2) {
+          nearShop = bookShop;
+          promptEl.textContent = '按 E 開門（進入書店）';
+          promptEl.style.display = 'block';
+        } else if (distToy < 2.2) {
+          nearShop = toyShop;
+          promptEl.textContent = '按 E 開門（進入玩具店）';
+          promptEl.style.display = 'block';
+        } else {
+          nearShop = null;
+          promptEl.style.display = 'none';
+        }
+      } else if (state === 'entering-arcade' || state === 'entering-book' || state === 'entering-toy') {
+        activeShop.doorAngle = Math.max(activeShop.doorAngle - dt * 2.8, -Math.PI / 2);
+        activeShop.doorPivot.rotation.y = activeShop.doorAngle;
+
+        player.rotation.y = Math.PI;
+        const target = activeShop.insidePos;
+        const dir = target.clone().sub(player.position);
+        if (dir.length() > 0.15) {
+          dir.normalize();
+          player.position.addScaledVector(dir, dt * 3.8);
+          isMoving = true;
+        } else if (activeShop.doorAngle <= -Math.PI / 2 + 0.05) {
+          fadeEl.classList.add('active');
+          if (state === 'entering-arcade') {
+            state = 'in-arcade';
+            setTimeout(() => {
+              gameFrame.src = './game/index.html';
+              gameFrame.style.display = 'block';
+              gameFrame.onload = () => gameFrame.focus();
+            }, 450);
+          } else if (state === 'entering-book') {
+            state = 'in-book';
+            setTimeout(() => {
+              fadeEl.classList.remove('active');
+              openBookstoreQuiz();
+            }, 450);
+          } else {
+            state = 'in-toy';
+            setTimeout(() => {
+              fadeEl.classList.remove('active');
+              openToyStore();
+            }, 450);
+          }
+        }
+      } else if (state === 'exiting-arcade' || state === 'exiting-book' || state === 'exiting-toy') {
+        const target = activeShop.outsidePos;
+        const dir = target.clone().sub(player.position);
+        if (dir.length() > 0.2) {
+          dir.normalize();
+          player.position.addScaledVector(dir, dt * 5.2);
+          player.rotation.y = 0;
+          isMoving = true;
+        } else {
+          cheerTimer -= dt;
+          player.position.y = Math.max(0, Math.sin(cheerTimer * 6) * 0.65);
+          leftArm.rotation.x = -Math.PI + 0.3;
+          rightArm.rotation.x = -Math.PI + 0.3;
+          activeShop.doorAngle = Math.min(activeShop.doorAngle + dt * 2.5, 0);
+          activeShop.doorPivot.rotation.y = activeShop.doorAngle;
+
+          if (cheerTimer <= 0 && activeShop.doorAngle >= -0.02) {
+            player.position.y = 0;
+            activeShop.doorAngle = 0;
+            activeShop.doorPivot.rotation.y = 0;
+            state = 'explore';
+          }
+        }
+      }
+
+      if (isMoving) {
+        walkTime += dt * 10;
+        const swing = Math.sin(walkTime) * 0.65;
+        leftArm.rotation.x = swing;
+        rightArm.rotation.x = -swing;
+        leftLeg.rotation.x = -swing;
+        rightLeg.rotation.x = swing;
+      } else if (state === 'explore') {
+        leftArm.rotation.x *= 0.8;
+        rightArm.rotation.x *= 0.8;
+        leftLeg.rotation.x *= 0.8;
+        rightLeg.rotation.x *= 0.8;
+      }
+
+      const petTarget = new THREE.Vector3(player.position.x + 1.0, 0, player.position.z + 0.8);
+      pet.position.lerp(petTarget, 0.08);
+      pet.lookAt(player.position.x, 0.3, player.position.z);
+
+      const camTarget = new THREE.Vector3(player.position.x, player.position.y + 6.5, player.position.z + 10.5);
+      camera.position.lerp(camTarget, 0.09);
+      camera.lookAt(player.position.x, player.position.y + 1.2, player.position.z);
+
+      drawMinimap();
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
